@@ -106,16 +106,18 @@ void loop() {
   float snr = radio.getSNR();
 
   if (state == RADIOLIB_ERR_NONE) {
-    // Expected payload: "aquanary,<seq>,<distance_cm>"
+    // Expected payload: "aquanary,<seq>,<distance_cm>,<battery_v>"
     int first = msg.indexOf(',');
     int second = msg.indexOf(',', first + 1);
-    if (msg.startsWith("aquanary,") && second > 0) {
+    int third = msg.indexOf(',', second + 1);
+    if (msg.startsWith("aquanary,") && second > 0 && third > 0) {
       String seq = msg.substring(first + 1, second);
-      float cm = msg.substring(second + 1).toFloat();
+      float cm = msg.substring(second + 1, third).toFloat();
+      float battery = msg.substring(third + 1).toFloat();
       String signal = "RSSI " + String(rssi, 0) + " dBm  SNR " + String(snr, 1);
 
-      Serial.printf("#%s  distance %.1f cm  (%s)\n", seq.c_str(), cm, signal.c_str());
-      showStatus("Packet #" + seq, cm < 0 ? String("no echo") : String(cm, 1) + " cm", signal);
+      Serial.printf("#%s  distance %.1f cm  battery %.2f V  (%s)\n", seq.c_str(), cm, battery, signal.c_str());
+      showStatus("Packet #" + seq + "   Batt " + String(battery, 2) + " V", cm < 0 ? String("no echo") : String(cm, 1) + " cm", signal);
     } else {
       Serial.printf("Ignored unknown packet: %s\n", msg.c_str());
     }

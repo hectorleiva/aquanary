@@ -64,7 +64,7 @@ The sender prints:
 ```
 aquanary sender
 LoRa ready
-Sent: aquanary,0,87.4
+Sent: aquanary,0,87.4,3.91
 ```
 
 The receiver prints this, and shows the latest distance on its OLED:
@@ -72,7 +72,7 @@ The receiver prints this, and shows the latest distance on its OLED:
 ```
 aquanary receiver
 Listening
-#0  distance 87.4 cm  (RSSI -42 dBm  SNR 9.8)
+#0  distance 87.4 cm  battery 3.91 V  (RSSI -42 dBm  SNR 9.8)
 ```
 
 ### Radio settings
@@ -89,11 +89,12 @@ The radio settings are at the top of both sketches and **must match** on the sen
 
 ### Message format
 
-Each packet is plain text: `aquanary,<seq>,<distance_cm>`, for example `aquanary,42,87.4`.
+Each packet is plain text: `aquanary,<seq>,<distance_cm>,<battery_v>`, for example `aquanary,42,87.4,3.91`.
 
 - `seq` counts up from 0 each time the sender boots. A gap in the numbers on the receiver means packets were lost.
 - `distance_cm` is the median of 5 pings. `-1.0` means none of the pings got an echo.
-- The receiver ignores packets that don't start with `aquanary,`.
+- `battery_v` is the sender's battery voltage. It is only meaningful with a battery connected: expect a value near 0, or a charging voltage, on USB power alone.
+- The receiver ignores packets that don't match this format, so re-upload both boards together when it changes.
 
 The sender transmits every 10 seconds (`SEND_INTERVAL_MS`) for field testing. Change it to 300000 (5 minutes) once deployed.
 
@@ -116,14 +117,14 @@ The target is at least **1.5 km through a suburban landscape**. The sketches are
 
 ### Link budget
 
-Link budget is TX power minus receiver sensitivity (approximate SX1262 figures at 125 kHz), before antenna gain. Airtime is for an 18-byte packet, and the last column assumes one packet every 5 minutes.
+Link budget is TX power minus receiver sensitivity (approximate SX1262 figures at 125 kHz), before antenna gain. Airtime is for a 24-byte packet, and the last column assumes one packet every 5 minutes.
 
 | Spreading factor | Sensitivity | Budget at 14 dBm | Budget at 20 dBm | Airtime | Channel use |
 |---|---|---|---|---|---|
-| 9 | -129 dBm | 143 dB | 149 dB | 226 ms | 0.08% |
-| 10 | -132 dBm | 146 dB | 152 dB | 395 ms | 0.13% |
-| 11 | -134.5 dBm | 148.5 dB | 154.5 dB | 791 ms | 0.26% |
-| 12 | -137 dBm | 151 dB | 157 dB | 1581 ms | 0.53% |
+| 9 | -129 dBm | 143 dB | 149 dB | 255 ms | 0.08% |
+| 10 | -132 dBm | 146 dB | 152 dB | 453 ms | 0.15% |
+| 11 | -134.5 dBm | 148.5 dB | 154.5 dB | 1020 ms | 0.34% |
+| 12 | -137 dBm | 151 dB | 157 dB | 1810 ms | 0.60% |
 
 With both antennas about 2 m off the ground, 1.5 km of suburban clutter is roughly **130–145 dB** of path loss. That is a rule-of-thumb estimate (a two-ray ground model plus 15–30 dB for houses and trees), so confirm it with a field test.
 
@@ -156,6 +157,47 @@ Meshtastic's US default channel is LongFast at 906.875 MHz. These are the defaul
 - Keep the private sync word (`0x12`). Meshtastic uses `0x2B`, so its nodes won't decode these packets. Transmissions on the same frequency can still collide.
 - Once the link is reliable with margin to spare, reduce TX power if you can.
 - Meshtastic users can choose custom channels anywhere in 902–928 MHz. If there's an active mesh nearby, find out which frequency it uses.
+
+## Alerting from a computer
+
+[`monitor/aquanary_monitor.py`](monitor/aquanary_monitor.py) runs on a computer connected to the receiver by USB. It reads the receiver's serial output and runs a script on another machine over SSH when the distance drops below a threshold. A smaller distance means the water is closer to the sensor, so the level is higher.
+
+### Setup
+
+1. Install the dependency: `pip install pyserial`
+2. On Linux, give your user access to the serial port, then log out and back in: `sudo usermod -aG dialout $USER`
+3. Set up key-based SSH to the other machine (`ssh-keygen`, then `ssh-copy-id user@server`). The monitor can't answer password prompts.
+4. Close the Arduino Serial Monitor, since only one program can use the port at a time.
+
+### Running it
+
+```
+python3 monitor/aquanary_monitor.py --port /dev/ttyUSB0 --threshold 50 --host user@server --command /path/to/script.sh
+```
+
+The script receives the distance in cm as its last argument (`$1` in a shell script with no other arguments).
+
+To be alerted when the sender's battery runs low, add `--battery-command /path/to/battery.sh`. The script receives the voltage as its last argument. The default low level is 3.5 V (`--battery-low`), which is close to empty for a LiPo.
+
+To also be alerted when readings stop arriving, add a silence script:
+
+```
+python3 monitor/aquanary_monitor.py --port /dev/ttyUSB0 --threshold 50 --host user@server --command /path/to/script.sh --silence-command /path/to/silence.sh --silence-minutes 20
+```
+
+The silence script receives the minutes since the last reading as its last argument. Set `--silence-minutes` to several send intervals, so that a few lost packets don't set it off. The default of 20 minutes allows for 3 missed packets at a 5-minute send interval.
+
+### Behavior
+
+- **Noise:** the distance must be below the threshold for 2 valid readings in a row (`--consecutive`). At a 5-minute send interval, an alert can take up to 10 minutes.
+- **One alert per event:** after alerting, it won't alert again until the distance rises 2 cm above the threshold (`--clear-margin`).
+- **No echo:** readings of `-1.0` are logged but never trigger an alert.
+- **Failed scripts:** if the SSH command fails, it tries again on the next reading below the threshold.
+- **Lost connection:** if the USB connection drops, it retries every 5 seconds.
+- **Low battery:** with `--battery-command`, it runs that script once when the voltage is below `--battery-low` for 2 readings in a row, and again only after the voltage has recovered by 0.2 V. Readings under 2.5 V are treated as no battery connected and are ignored.
+- **Silence:** with `--silence-command`, it runs that script once when no reading has arrived for `--silence-minutes`, including if none ever arrive after starting. If the script fails, it retries every 60 seconds. The timer also keeps running while the USB connection is down. When readings come back it logs that and watches for the next silence.
+- **What silence can't tell you:** it could mean the sender lost power, the radio link failed, or the receiver or its USB connection failed. Falling battery readings just before the silence point to power loss. Any valid reading counts as proof of life, including a no-echo reading, so a failed sensor with working radio is not reported as silence.
+- **The monitor has to be running:** if the computer running it is off or the program has stopped, no alert of either kind can fire.
 
 ## Gotchas
 

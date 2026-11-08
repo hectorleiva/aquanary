@@ -17,6 +17,12 @@ const float SOUND_CM_PER_US = 0.0343;
 // Readings per measurement; the median of these is sent.
 const int SAMPLES = 5;
 
+// --- Battery sense (fixed by the Heltec V3 PCB) ---
+const uint8_t VBAT_ADC_PIN = 1;
+const uint8_t VBAT_CTRL_PIN = 37;  // enables the battery voltage divider
+const float VBAT_MULTIPLIER = 4.9 * 1.045;  // divider ratio and calibration, as used by Meshtastic
+const int VBAT_SAMPLES = 15;
+
 // --- Onboard SX1262 (fixed by the Heltec V3 PCB) ---
 const int LORA_NSS = 8;
 const int LORA_SCK = 9;
@@ -52,6 +58,8 @@ void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
   digitalWrite(TRIG_PIN, LOW);
+
+  analogSetPinAttenuation(VBAT_ADC_PIN, ADC_2_5db);  // divided battery voltage is under 1 V
 
   pinMode(VEXT_PIN, OUTPUT);
   digitalWrite(VEXT_PIN, LOW);
@@ -122,11 +130,30 @@ float readMedianDistanceCm() {
   return readings[n / 2];
 }
 
+float readBatteryVolts() {
+  // The control pin idles at the "off" level, and the level that enables the
+  // divider varies, so read the idle level and drive the opposite.
+  pinMode(VBAT_CTRL_PIN, INPUT);
+  uint8_t enableLevel = !digitalRead(VBAT_CTRL_PIN);
+  pinMode(VBAT_CTRL_PIN, OUTPUT);
+  digitalWrite(VBAT_CTRL_PIN, enableLevel);
+  delay(10);  // let the divider settle
+
+  uint32_t totalMilliVolts = 0;
+  for (int i = 0; i < VBAT_SAMPLES; i++) {
+    totalMilliVolts += analogReadMilliVolts(VBAT_ADC_PIN);
+  }
+
+  pinMode(VBAT_CTRL_PIN, ANALOG);  // stop drawing current through the divider
+  return (float)totalMilliVolts / VBAT_SAMPLES / 1000.0 * VBAT_MULTIPLIER;
+}
+
 void loop() {
   float cm = readMedianDistanceCm();
+  float battery = readBatteryVolts();
 
-  // Payload: "aquanary,<seq>,<distance_cm>" (distance -1 means no echo)
-  String msg = "aquanary," + String(seq++) + "," + String(cm, 1);
+  // Payload: "aquanary,<seq>,<distance_cm>,<battery_v>" (distance -1 means no echo)
+  String msg = "aquanary," + String(seq++) + "," + String(cm, 1) + "," + String(battery, 2);
   int state = radio.transmit(msg);
   if (state == RADIOLIB_ERR_NONE) {
     Serial.printf("Sent: %s\n", msg.c_str());
