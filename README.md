@@ -53,7 +53,7 @@ Both boards can run from a 3.7V LiPo on the battery connector. Test whether the 
 
 1. Install the **esp32** board package by Espressif using the Arduino IDE Boards Manager.
 2. Install these libraries using the Library Manager:
-   - **RadioLib** by Jan Gromeš
+   - **RadioLib** by Jan Gromeš, version 8.0 or newer (older versions use a different `begin()`, so the sketches won't compile)
    - **ESP8266 and ESP32 OLED driver for SSD1306 displays** by ThingPulse (receiver only)
 3. Select the **Heltec WiFi LoRa 32(V3)** board.
 4. Upload [`sender/sender.ino`](sender/sender.ino) to the board wired to the sensor, and [`receiver/receiver.ino`](receiver/receiver.ino) to the other board.

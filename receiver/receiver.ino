@@ -1,7 +1,7 @@
 // aquanary receiver: listens for distance readings over LoRa and shows them
 // on the serial monitor and the onboard OLED.
 // Board: Heltec WiFi LoRa 32(V3) (ESP32 core for Arduino)
-// Libraries: RadioLib, "ESP8266 and ESP32 OLED driver for SSD1306 displays" (ThingPulse)
+// Libraries: RadioLib 8.0 or newer, "ESP8266 and ESP32 OLED driver for SSD1306 displays" (ThingPulse)
 
 #include <RadioLib.h>
 #include <Wire.h>
@@ -23,14 +23,14 @@ const int OLED_SCL = 18;
 const int OLED_RST = 21;
 
 // --- Radio settings: must match sender.ino ---
-const float FREQ_MHZ = 915.0;  // US ISM band; use 868.0 in the EU
-const float BANDWIDTH_KHZ = 125.0;
+const uint32_t FREQUENCY_HZ = RADIOLIB_UNIT_MEGA(915);  // US ISM band; use 868 in the EU
+const uint32_t BANDWIDTH_HZ = RADIOLIB_UNIT_KILO(125);
 const uint8_t SPREADING_FACTOR = 9;
 const uint8_t CODING_RATE = 7;  // 4/7
-const uint8_t SYNC_WORD = RADIOLIB_SX126X_SYNC_WORD_PRIVATE;
+const uint8_t SYNC_WORD = RADIOLIB_LORA_SYNC_WORD_PRIVATE;
 const int8_t TX_POWER_DBM = 14;
 const uint16_t PREAMBLE_LENGTH = 8;
-const float TCXO_VOLTAGE = 1.8;
+const RadioLibTCXOVoltage_t TCXO_VOLTAGE = RadioLibTCXOVoltage_t::Voltage1V8;
 
 SX1262 radio = new Module(LORA_NSS, LORA_DIO1, LORA_RST, LORA_BUSY);
 SSD1306Wire display(0x3c, OLED_SDA, OLED_SCL);
@@ -71,16 +71,25 @@ void setup() {
   showStatus("aquanary receiver", "waiting", "");
 
   SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, LORA_NSS);
-  int state = radio.begin(FREQ_MHZ, BANDWIDTH_KHZ, SPREADING_FACTOR, CODING_RATE,
-                          SYNC_WORD, TX_POWER_DBM, PREAMBLE_LENGTH, TCXO_VOLTAGE);
+  radio.tcxoVoltage = TCXO_VOLTAGE;
+
+  ConfigLoRa_t config;
+  config.frequency = FREQUENCY_HZ;
+  config.bandwidth = BANDWIDTH_HZ;
+  config.spreadingFactor = SPREADING_FACTOR;
+  config.codingRate = CODING_RATE;
+  config.syncWord = SYNC_WORD;
+  config.power = TX_POWER_DBM;
+  config.preambleLength = PREAMBLE_LENGTH;
+
+  int state = radio.begin(config);
   if (state != RADIOLIB_ERR_NONE) {
     Serial.printf("LoRa init failed, code %d\n", state);
     showStatus("LoRa init failed", "code " + String(state), "");
     while (true) delay(1000);
   }
-  radio.setDio2AsRfSwitch(true);
 
-  radio.setPacketReceivedAction(onPacket);
+  radio.setIrqAction(onPacket);
   radio.startReceive();
   Serial.println("Listening");
 }
@@ -110,8 +119,6 @@ void loop() {
     } else {
       Serial.printf("Ignored unknown packet: %s\n", msg.c_str());
     }
-  } else if (state == RADIOLIB_ERR_CRC_MISMATCH) {
-    Serial.println("Packet with bad CRC");
   } else {
     Serial.printf("Receive failed, code %d\n", state);
   }

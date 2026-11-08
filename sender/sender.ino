@@ -1,6 +1,6 @@
 // aquanary sender: reads the JSN-SR04T and transmits the distance over LoRa.
 // Board: Heltec WiFi LoRa 32(V3) (ESP32 core for Arduino)
-// Libraries: RadioLib
+// Libraries: RadioLib 8.0 or newer
 
 #include <RadioLib.h>
 
@@ -28,14 +28,14 @@ const int LORA_DIO1 = 14;
 const int VEXT_PIN = 36;  // active LOW: powers the OLED and the LoRa antenna boost
 
 // --- Radio settings: must match receiver.ino ---
-const float FREQ_MHZ = 915.0;  // US ISM band; use 868.0 in the EU
-const float BANDWIDTH_KHZ = 125.0;
+const uint32_t FREQUENCY_HZ = RADIOLIB_UNIT_MEGA(915);  // US ISM band; use 868 in the EU
+const uint32_t BANDWIDTH_HZ = RADIOLIB_UNIT_KILO(125);
 const uint8_t SPREADING_FACTOR = 9;
 const uint8_t CODING_RATE = 7;  // 4/7
-const uint8_t SYNC_WORD = RADIOLIB_SX126X_SYNC_WORD_PRIVATE;
+const uint8_t SYNC_WORD = RADIOLIB_LORA_SYNC_WORD_PRIVATE;
 const int8_t TX_POWER_DBM = 14;
 const uint16_t PREAMBLE_LENGTH = 8;
-const float TCXO_VOLTAGE = 1.8;
+const RadioLibTCXOVoltage_t TCXO_VOLTAGE = RadioLibTCXOVoltage_t::Voltage1V8;
 
 const unsigned long SEND_INTERVAL_MS = 10000;
 
@@ -56,13 +56,22 @@ void setup() {
   digitalWrite(VEXT_PIN, LOW);
 
   SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, LORA_NSS);
-  int state = radio.begin(FREQ_MHZ, BANDWIDTH_KHZ, SPREADING_FACTOR, CODING_RATE,
-                          SYNC_WORD, TX_POWER_DBM, PREAMBLE_LENGTH, TCXO_VOLTAGE);
+  radio.tcxoVoltage = TCXO_VOLTAGE;
+
+  ConfigLoRa_t config;
+  config.frequency = FREQUENCY_HZ;
+  config.bandwidth = BANDWIDTH_HZ;
+  config.spreadingFactor = SPREADING_FACTOR;
+  config.codingRate = CODING_RATE;
+  config.syncWord = SYNC_WORD;
+  config.power = TX_POWER_DBM;
+  config.preambleLength = PREAMBLE_LENGTH;
+
+  int state = radio.begin(config);
   if (state != RADIOLIB_ERR_NONE) {
     Serial.printf("LoRa init failed, code %d\n", state);
     while (true) delay(1000);
   }
-  radio.setDio2AsRfSwitch(true);
   Serial.println("LoRa ready");
 }
 
