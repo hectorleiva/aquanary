@@ -5,7 +5,7 @@ Measure water levels on a small body of water to message out the current water l
 A **sender** board next to the water reads a JSN-SR04T ultrasonic sensor and transmits the distance over LoRa. A **receiver** board somewhere else picks up the readings and shows them on its OLED display and the serial monitor.
 
 ```
-JSN-SR04T ──► Heltec V3 (sender) ~~~ LoRa 915 MHz ~~~► Heltec V3 (receiver) ──► OLED + serial
+JSN-SR04T ──► Heltec V3 (sender) ~~~ LoRa 917 MHz ~~~► Heltec V3 (receiver) ──► OLED + serial
 ```
 
 ## Hardware
@@ -81,11 +81,11 @@ The radio settings are at the top of both sketches and **must match** on the sen
 
 | Setting | Value | Notes |
 |---|---|---|
-| Frequency | 915.0 MHz | US ISM band. Use 868.0 in the EU. |
+| Frequency | 917.0 MHz | US ISM band, clear of Meshtastic's default channels. Use 868.0 in the EU. |
 | Bandwidth | 125 kHz | |
-| Spreading factor | 9 | Higher (up to 12) reaches further but each packet takes longer to send. |
+| Spreading factor | 10 | Higher (up to 12) reaches further but each packet takes longer to send. |
 | Coding rate | 4/7 | |
-| TX power | 14 dBm | The SX1262 can go up to 22 dBm. |
+| TX power | 20 dBm | The SX1262 can go up to 22 dBm. |
 
 ### Message format
 
@@ -95,13 +95,67 @@ Each packet is plain text: `aquanary,<seq>,<distance_cm>`, for example `aquanary
 - `distance_cm` is the median of 5 pings. `-1.0` means none of the pings got an echo.
 - The receiver ignores packets that don't start with `aquanary,`.
 
-The sender transmits every 10 seconds (`SEND_INTERVAL_MS`).
+The sender transmits every 10 seconds (`SEND_INTERVAL_MS`) for field testing. Change it to 300000 (5 minutes) once deployed.
 
 ### How the distance is measured
 
 1. The sketch sends a 20 µs HIGH pulse on Trig, which makes the sensor emit an ultrasonic ping.
 2. The sensor holds Echo HIGH for the round-trip time of that ping.
 3. `pulseIn` measures that time, and the sketch converts it to distance: `distance_cm = duration_us * 0.0343 / 2`. The speed of sound is about 0.0343 cm/µs, and the division by 2 accounts for the trip out and back.
+
+## Deployment: range and sharing the band
+
+The target is at least **1.5 km through a suburban landscape**. The sketches are set up for that, except for the send interval, which stays short until the field test is done:
+
+| Setting | Value | Why |
+|---|---|---|
+| Frequency | 917.0 MHz | Avoids overlapping Meshtastic's MediumSlow channel. No effect on range compared to 915 MHz. |
+| Spreading factor | 10, or 11 if needed | About 3 dB more range margin per step than SF9. Must match on both boards. |
+| TX power | 20 dBm | 6 dB more range margin than 14 dBm. |
+| Send interval | 10 s for testing, then 300 s | Keeps the channel free most of the time once deployed. No effect on range. |
+
+### Link budget
+
+Link budget is TX power minus receiver sensitivity (approximate SX1262 figures at 125 kHz), before antenna gain. Airtime is for an 18-byte packet, and the last column assumes one packet every 5 minutes.
+
+| Spreading factor | Sensitivity | Budget at 14 dBm | Budget at 20 dBm | Airtime | Channel use |
+|---|---|---|---|---|---|
+| 9 | -129 dBm | 143 dB | 149 dB | 226 ms | 0.08% |
+| 10 | -132 dBm | 146 dB | 152 dB | 395 ms | 0.13% |
+| 11 | -134.5 dBm | 148.5 dB | 154.5 dB | 791 ms | 0.26% |
+| 12 | -137 dBm | 151 dB | 157 dB | 1581 ms | 0.53% |
+
+With both antennas about 2 m off the ground, 1.5 km of suburban clutter is roughly **130–145 dB** of path loss. That is a rule-of-thumb estimate (a two-ray ground model plus 15–30 dB for houses and trees), so confirm it with a field test.
+
+### Antennas
+
+Antenna height and quality matter more than any radio setting:
+
+- Raise both antennas as high as practical, ideally above rooftops. In the two-ray model, doubling the height of one antenna is worth about 6 dB.
+- Mount the receiver's antenna high, such as in an attic or on a roof or mast, and keep metal and walls out of the way.
+- Use a 915 MHz-tuned antenna with a few dBi of gain and keep any coax run short.
+- Mount antennas vertically, in the same orientation on both ends.
+
+### Field test
+
+1. Keep the 10-second send interval, and put the sender in its final position with its final antenna.
+2. Take the receiver to its final position. Use the message numbers to check for gaps.
+3. Aim for almost no lost packets and at least 10 dB of margin above the sensitivity in the table. For SF10, that means an RSSI of about -122 dBm or better.
+4. If it's marginal, raise the antennas first, then increase the spreading factor.
+
+### Sharing the band with Meshtastic
+
+Meshtastic's US default channel is LongFast at 906.875 MHz. These are the default channels nearest the frequencies used here, calculated from the firmware's slot formula:
+
+| Preset | Frequency range |
+|---|---|
+| LongFast | 906.75–907.00 MHz |
+| MediumSlow | 914.75–915.00 MHz (the reason these sketches avoid 915.0 MHz) |
+| ShortFast | 918.75–919.00 MHz |
+
+- Keep the private sync word (`0x12`). Meshtastic uses `0x2B`, so its nodes won't decode these packets. Transmissions on the same frequency can still collide.
+- Once the link is reliable with margin to spare, reduce TX power if you can.
+- Meshtastic users can choose custom channels anywhere in 902–928 MHz. If there's an active mesh nearby, find out which frequency it uses.
 
 ## Gotchas
 
@@ -111,7 +165,7 @@ The sender transmits every 10 seconds (`SEND_INTERVAL_MS`).
 4. **Mode resistor.** Newer sensor boards (v2/v3) have a resistor pad, often labeled R27, that switches the output mode, for example to serial UART output. Leave it unpopulated to get the standard trigger/echo mode these sketches use.
 5. **Always pass a timeout to `pulseIn`.** It blocks until the echo arrives or the timeout expires. Without one, a missing echo could block for up to a second.
 6. **Ping interval.** Leave at least ~60 ms between pings so old echoes die down.
-7. **Range testing.** Start with both boards in the same room, then move the receiver away while watching RSSI. Below about -120 dBm, packets start getting lost. Raise the spreading factor (on both boards) for more range.
+7. **Range testing.** Start with both boards in the same room, then move the receiver away while watching RSSI and message numbers. See [Field test](#field-test) for what to aim for.
 8. **OLED upside down?** Add `display.flipScreenVertically();` after `display.init();` in the receiver.
 
 ## Feather HUZZAH ESP8266 test sketch

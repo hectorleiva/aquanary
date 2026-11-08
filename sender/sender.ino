@@ -28,15 +28,16 @@ const int LORA_DIO1 = 14;
 const int VEXT_PIN = 36;  // active LOW: powers the OLED and the LoRa antenna boost
 
 // --- Radio settings: must match receiver.ino ---
-const uint32_t FREQUENCY_HZ = RADIOLIB_UNIT_MEGA(915);  // US ISM band; use 868 in the EU
+const uint32_t FREQUENCY_HZ = RADIOLIB_UNIT_MEGA(917);  // US ISM band, clear of Meshtastic defaults; use 868 in the EU
 const uint32_t BANDWIDTH_HZ = RADIOLIB_UNIT_KILO(125);
-const uint8_t SPREADING_FACTOR = 9;
+const uint8_t SPREADING_FACTOR = 10;
 const uint8_t CODING_RATE = 7;  // 4/7
 const uint8_t SYNC_WORD = RADIOLIB_LORA_SYNC_WORD_PRIVATE;
-const int8_t TX_POWER_DBM = 14;
+const int8_t TX_POWER_DBM = 20;
 const uint16_t PREAMBLE_LENGTH = 8;
 const RadioLibTCXOVoltage_t TCXO_VOLTAGE = RadioLibTCXOVoltage_t::Voltage1V8;
 
+// 10 s for field testing; raise to 300000 (5 min) once deployed.
 const unsigned long SEND_INTERVAL_MS = 10000;
 
 SX1262 radio = new Module(LORA_NSS, LORA_DIO1, LORA_RST, LORA_BUSY);
