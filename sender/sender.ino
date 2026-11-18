@@ -5,8 +5,8 @@
 #include <RadioLib.h>
 
 // --- JSN-SR04T ---
-const uint8_t TRIG_PIN = 47;
-const uint8_t ECHO_PIN = 48;  // via voltage divider!
+const uint8_t TRIG_PIN = 48;
+const uint8_t ECHO_PIN = 47;  // via voltage divider!
 
 // ~450 cm max range round trip ≈ 26 ms; give it some headroom.
 const unsigned long ECHO_TIMEOUT_US = 30000;

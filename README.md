@@ -25,13 +25,13 @@ The JSN-SR04T comes in two parts: the waterproof transducer on a cable, and a sm
 |---|---|---|
 | **5V** | **5V** | Live when USB is plugged in. Don't use 3V3: most sensor board versions give unreliable readings below 5V. |
 | **GND** | **GND** | |
-| **Trig** | **47** | A 3.3V signal is enough to trigger it. |
-| **Echo** | **48** through a voltage divider | Echo outputs 5V, and the ESP32-S3's GPIO pins are not 5V tolerant. |
+| **Trig** | **48** | A 3.3V signal is enough to trigger it. |
+| **Echo** | **47** through a voltage divider | Echo outputs 5V, and the ESP32-S3's GPIO pins are not 5V tolerant. |
 
 Echo voltage divider (5V → about 3.3V):
 
 ```
-Echo ──[ 1kΩ ]──┬── 48
+Echo ──[ 1kΩ ]──┬── 47
                 │
              [ 2kΩ ]
                 │
