@@ -23,7 +23,7 @@ The JSN-SR04T comes in two parts: the waterproof transducer on a cable, and a sm
 
 | JSN-SR04T | Heltec V3 (sender) | Notes |
 |---|---|---|
-| **5V** | **5V** | Live when USB is plugged in. Don't use 3V3: most sensor board versions give unreliable readings below 5V. |
+| **5V** | **5V** for USB bench testing, or a **5V boost converter** on battery | The Heltec's 5V pin only has 5V with USB plugged in. Don't use 3V3: most sensor board versions give unreliable readings below 5V. |
 | **GND** | **GND** | |
 | **Trig** | **48** | A 3.3V signal is enough to trigger it. |
 | **Echo** | **47** through a voltage divider | Echo outputs 5V, and the ESP32-S3's GPIO pins are not 5V tolerant. |
@@ -47,7 +47,18 @@ Check the pin labels against Heltec's pinout diagram for your board before wirin
 
 ### Running on battery
 
-Both boards can run from a 3.7V LiPo on the battery connector. Test whether the 5V pin still has power on battery alone with a multimeter. If it doesn't, power the sensor from a 5V boost converter fed by the battery, and connect the converter's ground to GND.
+On battery, the Heltec's 5V pin is not powered: it measured about 1.3V with only the battery connected. A sensor wired to it reports `-1.0` (no echo) for every reading. The sender uses this setup:
+
+```
+3.7V Li-ion battery ──► bq24074 charger (LIPO)
+                        bq24074 OUT ──┬──► Heltec battery connector
+                                      └──► 5V boost converter IN ──► 5V OUT ──► JSN-SR04T 5V
+GND: all boards connected together
+```
+
+- Powering the Heltec through its battery connector lets it report the battery voltage.
+- Don't plug USB into the sender Heltec while it's wired this way, because its own charger would try to charge the bq24074's output.
+- Check connector polarity with a multimeter before plugging anything in. Battery connector wiring differs between brands.
 
 ## Software setup
 
