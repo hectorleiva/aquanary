@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Watch the aquanary receiver over USB serial and run a script on another
-machine when the measured distance drops below a threshold, the sender's
-battery runs low, or readings stop arriving."""
+"""Watch the aquanary receiver over USB serial. It can save every reading to a
+CSV file, and run a script on another machine when the measured distance drops
+below a threshold, the sender's battery runs low, or readings stop arriving."""
 
 import argparse
+import csv
+import datetime
 import logging
+import os
 import re
 import shlex
 import subprocess
@@ -14,7 +17,12 @@ import serial
 
 # Matches the receiver's serial output, for example:
 #   #42  distance 87.4 cm  battery 3.91 V  (RSSI -42 dBm  SNR 9.8)
-READING_RE = re.compile(r"^#(\d+)\s+distance\s+(-?\d+(?:\.\d+)?) cm\s+battery\s+(-?\d+(?:\.\d+)?) V\b")
+READING_RE = re.compile(
+    r"^#(\d+)\s+distance\s+(-?\d+(?:\.\d+)?) cm\s+battery\s+(-?\d+(?:\.\d+)?) V\b"
+    r"(?:.*\(RSSI (-?\d+(?:\.\d+)?) dBm\s+SNR (-?\d+(?:\.\d+)?)\))?"
+)
+
+CSV_FIELDS = ["time", "seq", "distance_cm", "battery_v", "rssi_dbm", "snr_db"]
 
 RECONNECT_DELAY_S = 5
 SSH_CONNECT_TIMEOUT_S = 10
@@ -28,11 +36,40 @@ log = logging.getLogger("aquanary")
 
 
 def parse_reading(line):
-    """Return (seq, distance_cm, battery_v) for a reading line, or None for anything else."""
+    """Return (seq, distance_cm, battery_v, rssi_dbm, snr_db) for a reading line,
+    or None for anything else. RSSI and SNR are None if missing."""
     match = READING_RE.match(line.strip())
     if match is None:
         return None
-    return int(match.group(1)), float(match.group(2)), float(match.group(3))
+    rssi_dbm = float(match.group(4)) if match.group(4) is not None else None
+    snr_db = float(match.group(5)) if match.group(5) is not None else None
+    return int(match.group(1)), float(match.group(2)), float(match.group(3)), rssi_dbm, snr_db
+
+
+def append_csv(path, seq, distance_cm, battery_v, rssi_dbm, snr_db):
+    """Append one reading, writing the header first if the file is new."""
+    def blank_if_none(value):
+        return "" if value is None else value
+
+    row = [
+        datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        seq,
+        "" if distance_cm < 0 else distance_cm,  # blank when the sensor got no echo
+        battery_v,
+        blank_if_none(rssi_dbm),
+        blank_if_none(snr_db),
+    ]
+    try:
+        new_file = not os.path.exists(path) or os.path.getsize(path) == 0
+        with open(path, "a", newline="") as f:
+            writer = csv.writer(f)
+            if new_file:
+                writer.writerow(CSV_FIELDS)
+            writer.writerow(row)
+            f.flush()
+            os.fsync(f.fileno())  # survive a power cut
+    except OSError as error:
+        log.error("Could not write to %s: %s", path, error)
 
 
 class ThresholdDetector:
@@ -145,13 +182,16 @@ def handle_line(line, detector, battery_detector, silence, args):
     if silence is not None and silence.record_reading(time.monotonic()):
         log.info("Readings have resumed")
 
-    seq, distance_cm, battery_v = reading
+    seq, distance_cm, battery_v, rssi_dbm, snr_db = reading
+    if args.csv is not None:
+        append_csv(args.csv, seq, distance_cm, battery_v, rssi_dbm, snr_db)
+
     if distance_cm < 0:  # -1.0 means the sensor got no echo
         log.info("#%d no echo, battery %.2f V", seq, battery_v)
     else:
         log.info("#%d distance %.1f cm, battery %.2f V", seq, distance_cm, battery_v)
 
-        if detector.update(distance_cm):
+        if detector is not None and detector.update(distance_cm):
             log.warning("%.1f cm is below %.1f cm, running remote script", distance_cm, args.threshold)
             if not run_remote_script(args.host, args.command, f"{distance_cm:.1f}"):
                 detector.retry_on_next_reading()
@@ -163,7 +203,10 @@ def handle_line(line, detector, battery_detector, silence, args):
 
 
 def monitor(args):
-    detector = ThresholdDetector(args.threshold, args.consecutive, args.clear_margin)
+    detector = None
+    if args.command is not None:
+        detector = ThresholdDetector(args.threshold, args.consecutive, args.clear_margin)
+
     battery_detector = None
     if args.battery_command is not None:
         battery_detector = ThresholdDetector(args.battery_low, args.consecutive, BATTERY_CLEAR_MARGIN_V)
@@ -194,16 +237,25 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", default="/dev/ttyUSB0", help="receiver's serial port (default: %(default)s)")
     parser.add_argument("--baud", type=int, default=115200, help="serial speed (default: %(default)s)")
-    parser.add_argument("--threshold", type=float, required=True, help="alert when the distance in cm is below this")
-    parser.add_argument("--host", required=True, help="SSH destination, for example user@server")
-    parser.add_argument("--command", required=True, help="command to run on the host; receives the distance as its last argument")
+    parser.add_argument("--csv", help="CSV file to append every reading to")
+    parser.add_argument("--threshold", type=float, help="alert when the distance in cm is below this (needs --command)")
+    parser.add_argument("--host", help="SSH destination for the alert commands, for example user@server")
+    parser.add_argument("--command", help="command to run on the host when the distance is below --threshold; receives the distance as its last argument")
     parser.add_argument("--consecutive", type=int, default=2, help="readings in a row needed to alert (default: %(default)s)")
     parser.add_argument("--clear-margin", type=float, default=2.0, help="cm above the threshold needed to re-arm (default: %(default)s)")
     parser.add_argument("--silence-command", help="command to run on the host when readings stop; receives the minutes of silence as its last argument")
     parser.add_argument("--silence-minutes", type=float, default=20.0, help="minutes without a reading before running --silence-command (default: %(default)s)")
     parser.add_argument("--battery-command", help="command to run on the host when the sender's battery is low; receives the voltage as its last argument")
     parser.add_argument("--battery-low", type=float, default=3.5, help="battery voltage that counts as low (default: %(default)s)")
-    return parser.parse_args()
+    args = parser.parse_args()
+
+    if (args.threshold is None) != (args.command is None):
+        parser.error("--threshold and --command must be used together")
+    if args.host is None and any(c is not None for c in (args.command, args.silence_command, args.battery_command)):
+        parser.error("--host is required to run alert commands")
+    if args.csv is None and args.command is None and args.silence_command is None and args.battery_command is None:
+        parser.error("nothing to do: give --csv, alert commands, or both")
+    return args
 
 
 def main():

@@ -169,18 +169,41 @@ Meshtastic's US default channel is LongFast at 906.875 MHz. These are the defaul
 - Once the link is reliable with margin to spare, reduce TX power if you can.
 - Meshtastic users can choose custom channels anywhere in 902–928 MHz. If there's an active mesh nearby, find out which frequency it uses.
 
-## Alerting from a computer
+## Recording and alerting from a computer
 
-[`monitor/aquanary_monitor.py`](monitor/aquanary_monitor.py) runs on a computer connected to the receiver by USB. It reads the receiver's serial output and runs a script on another machine over SSH when the distance drops below a threshold. A smaller distance means the water is closer to the sensor, so the level is higher.
+[`monitor/aquanary_monitor.py`](monitor/aquanary_monitor.py) runs on a computer connected to the receiver by USB, such as a Raspberry Pi. It reads the receiver's serial output, and can:
+
+- save every reading to a CSV file (`--csv`)
+- run a script on another machine over SSH when the distance drops below a threshold, the sender's battery runs low, or readings stop arriving
+
+A smaller distance means the water is closer to the sensor, so the level is higher.
 
 ### Setup
 
-1. Install the dependency: `pip install pyserial`
+1. Install the dependency: `sudo apt install python3-serial` on Raspberry Pi OS or Debian, or `pip install pyserial` elsewhere
 2. On Linux, give your user access to the serial port, then log out and back in: `sudo usermod -aG dialout $USER`
 3. Set up key-based SSH to the other machine (`ssh-keygen`, then `ssh-copy-id user@server`). The monitor can't answer password prompts.
 4. Close the Arduino Serial Monitor, since only one program can use the port at a time.
 
-### Running it
+### Recording readings
+
+```
+python3 monitor/aquanary_monitor.py --port /dev/ttyUSB0 --csv ~/aquanary-data/readings.csv
+```
+
+Create the folder first (`mkdir -p ~/aquanary-data`). Each reading is appended as a row:
+
+```
+time,seq,distance_cm,battery_v,rssi_dbm,snr_db
+2026-11-25T10:15:02-08:00,42,87.4,3.91,-98.0,6.5
+```
+
+- `distance_cm` is blank when the sensor got no echo.
+- `seq` restarts at 0 whenever the sender reboots.
+- Each row is written to disk immediately, so a power cut loses at most the reading being written.
+- At one reading every 5 minutes, the file grows by about 15 KB a day.
+
+### Alerts
 
 ```
 python3 monitor/aquanary_monitor.py --port /dev/ttyUSB0 --threshold 50 --host user@server --command /path/to/script.sh
@@ -198,6 +221,52 @@ python3 monitor/aquanary_monitor.py --port /dev/ttyUSB0 --threshold 50 --host us
 
 The silence script receives the minutes since the last reading as its last argument. Set `--silence-minutes` to several send intervals, so that a few lost packets don't set it off. The default of 20 minutes allows for 3 missed packets at a 5-minute send interval.
 
+Every option can be combined: for example, `--csv` with any of the alerts. `--threshold` and `--command` go together, and every alert needs `--host`.
+
+### Running on a Raspberry Pi
+
+[`monitor/aquanary-monitor.service`](monitor/aquanary-monitor.service) starts the monitor when the Pi boots and restarts it if it stops.
+
+#### Requirements
+
+**Hardware**
+
+- Any Raspberry Pi with a USB port, running Raspberry Pi OS. On a Pi Zero, you'll also need a USB OTG adapter.
+- A USB-C **data** cable from the Pi to the receiver Heltec. Some USB-C cables only carry power; with one of those the receiver gets power but never appears as a serial port.
+- A reliable power supply for the Pi, since it also powers the receiver.
+- A network connection, so the Pi can set its clock (see [Clock](#clock)) and reach the alert host.
+
+**Software**
+
+| Requirement | Needed for | How to install or check |
+|---|---|---|
+| Python 3.6 or newer | Everything | Preinstalled on Raspberry Pi OS. Check with `python3 --version`. |
+| **pyserial** | Everything | `sudo apt install python3-serial`. Check with `python3 -c "import serial; print(serial.__version__)"`. Don't use `pip install pyserial` here: Raspberry Pi OS blocks it with an "externally-managed-environment" error. |
+| Serial port access | Everything | `sudo usermod -aG dialout $USER`, then log out and back in. Check that `groups` lists `dialout`. |
+| systemd | Starting at boot | Preinstalled on Raspberry Pi OS. |
+| SSH client and key-based login | Alerts only | The SSH client is usually preinstalled; if `ssh -V` fails, run `sudo apt install openssh-client`. Then run `ssh-keygen` and `ssh-copy-id user@server`, and check that `ssh user@server true` works without a password prompt. |
+| git | Optional, for copying this repository | `sudo apt install git` |
+
+#### Clock
+
+The CSV timestamps come from the Pi's clock. Most Raspberry Pi models have no battery-backed clock, so after a power cut the time is wrong until the Pi syncs over the network. Check with `timedatectl`: it should show `System clock synchronized: yes`. Without a network connection, add a real-time clock module (or, on a Pi 5, a battery for its built-in clock).
+
+#### Installing
+
+1. Copy this repository to the Pi, for example to `~/aquanary`.
+2. Install the [requirements](#requirements) and create the data folder: `mkdir -p ~/aquanary-data`
+3. Find the receiver's permanent port name with `ls /dev/serial/by-id/`. The name `/dev/ttyUSB0` can change if other USB serial devices are plugged in; the `/dev/serial/by-id/...` name doesn't.
+4. Edit `monitor/aquanary-monitor.service`: replace `YOUR_USER` with your username (run `whoami`), set `--port` to the port from step 3, and add any alert options to the `ExecStart` line.
+5. Install and start it:
+   ```
+   sudo cp monitor/aquanary-monitor.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now aquanary-monitor
+   ```
+6. Check that it's running and receiving readings: `systemctl status aquanary-monitor` and `journalctl -u aquanary-monitor -f`
+
+After editing the service file again, repeat step 5's `cp` and `daemon-reload`, then `sudo systemctl restart aquanary-monitor`.
+
 ### Behavior
 
 - **Noise:** the distance must be below the threshold for 2 valid readings in a row (`--consecutive`). At a 5-minute send interval, an alert can take up to 10 minutes.
@@ -208,7 +277,7 @@ The silence script receives the minutes since the last reading as its last argum
 - **Low battery:** with `--battery-command`, it runs that script once when the voltage is below `--battery-low` for 2 readings in a row, and again only after the voltage has recovered by 0.2 V. Readings under 2.5 V are treated as no battery connected and are ignored.
 - **Silence:** with `--silence-command`, it runs that script once when no reading has arrived for `--silence-minutes`, including if none ever arrive after starting. If the script fails, it retries every 60 seconds. The timer also keeps running while the USB connection is down. When readings come back it logs that and watches for the next silence.
 - **What silence can't tell you:** it could mean the sender lost power, the radio link failed, or the receiver or its USB connection failed. Falling battery readings just before the silence point to power loss. Any valid reading counts as proof of life, including a no-echo reading, so a failed sensor with working radio is not reported as silence.
-- **The monitor has to be running:** if the computer running it is off or the program has stopped, no alert of either kind can fire.
+- **The monitor has to be running:** if the computer running it is off or the program has stopped, no alerts can fire and no readings are recorded.
 
 ## Gotchas
 

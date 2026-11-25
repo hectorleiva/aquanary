@@ -1,0 +1,17 @@
+# systemd service that starts the aquanary monitor at boot and restarts it if
+# it stops. Replace YOUR_USER and the port, then install it as described in
+# the README ("Running on a Raspberry Pi").
+
+[Unit]
+Description=aquanary water level monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=YOUR_USER
+ExecStart=/usr/bin/python3 /home/YOUR_USER/aquanary/monitor/aquanary_monitor.py --port /dev/ttyUSB0 --csv /home/YOUR_USER/aquanary-data/readings.csv
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
