@@ -1,6 +1,7 @@
 # systemd service that starts the aquanary monitor at boot and restarts it if
 # it stops. Replace YOUR_USER and the port, then install it as described in
-# the README ("Running on a Raspberry Pi").
+# the README ("Running on a Raspberry Pi"). Use the full port path, for example
+# /dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0
 
 [Unit]
 Description=aquanary water level monitor

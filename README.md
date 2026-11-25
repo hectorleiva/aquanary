@@ -255,7 +255,15 @@ The CSV timestamps come from the Pi's clock. Most Raspberry Pi models have no ba
 
 1. Copy this repository to the Pi, for example to `~/aquanary`.
 2. Install the [requirements](#requirements) and create the data folder: `mkdir -p ~/aquanary-data`
-3. Find the receiver's permanent port name with `ls /dev/serial/by-id/`. The name `/dev/ttyUSB0` can change if other USB serial devices are plugged in; the `/dev/serial/by-id/...` name doesn't.
+3. Find the receiver's permanent port name with `ls /dev/serial/by-id/`. The name `/dev/ttyUSB0` can change if other USB serial devices are plugged in; the `/dev/serial/by-id/...` name doesn't. `ls` prints only the name, so put `/dev/serial/by-id/` in front of it. For example, if `ls` prints:
+   ```
+   usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0
+   ```
+   the port to use is:
+   ```
+   --port /dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0
+   ```
+   Without the `/dev/serial/by-id/` prefix, the monitor logs `could not open port ... No such file or directory` every 5 seconds.
 4. Edit `monitor/aquanary-monitor.service`: replace `YOUR_USER` with your username (run `whoami`), set `--port` to the port from step 3, and add any alert options to the `ExecStart` line.
 5. Install and start it:
    ```
