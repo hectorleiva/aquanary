@@ -21,12 +21,12 @@ JSN-SR04T ──► Heltec V3 (sender) ~~~ LoRa 917 MHz ~~~► Heltec V3 (receiv
 
 The JSN-SR04T comes in two parts: the waterproof transducer on a cable, and a small driver board. The driver board connects to the sender Heltec. The receiver needs no wiring beyond its antenna.
 
-| JSN-SR04T | Heltec V3 (sender) | Notes |
-|---|---|---|
-| **5V** | **5V** for USB bench testing, or a **5V boost converter** on battery | The Heltec's 5V pin only has 5V with USB plugged in. Don't use 3V3: most sensor board versions give unreliable readings below 5V. |
-| **GND** | **GND** | |
-| **Trig** | **48** | A 3.3V signal is enough to trigger it. |
-| **Echo** | **47** through a voltage divider | Echo outputs 5V, and the ESP32-S3's GPIO pins are not 5V tolerant. |
+| JSN-SR04T | Heltec V3 (sender)                                                   | Notes                                                                                                                             |
+| --------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| **5V**    | **5V** for USB bench testing, or a **5V boost converter** on battery | The Heltec's 5V pin only has 5V with USB plugged in. Don't use 3V3: most sensor board versions give unreliable readings below 5V. |
+| **GND**   | **GND**                                                              |                                                                                                                                   |
+| **Trig**  | **48**                                                               | A 3.3V signal is enough to trigger it.                                                                                            |
+| **Echo**  | **47** through a voltage divider                                     | Echo outputs 5V, and the ESP32-S3's GPIO pins are not 5V tolerant.                                                                |
 
 Echo voltage divider (5V → about 3.3V):
 
@@ -90,13 +90,13 @@ Listening
 
 The radio settings are at the top of both sketches and **must match** on the sender and receiver:
 
-| Setting | Value | Notes |
-|---|---|---|
-| Frequency | 917.0 MHz | US ISM band, clear of Meshtastic's default channels. Use 868.0 in the EU. |
-| Bandwidth | 125 kHz | |
-| Spreading factor | 10 | Higher (up to 12) reaches further but each packet takes longer to send. |
-| Coding rate | 4/7 | |
-| TX power | 20 dBm | The SX1262 can go up to 22 dBm. |
+| Setting          | Value     | Notes                                                                     |
+| ---------------- | --------- | ------------------------------------------------------------------------- |
+| Frequency        | 917.0 MHz | US ISM band, clear of Meshtastic's default channels. Use 868.0 in the EU. |
+| Bandwidth        | 125 kHz   |                                                                           |
+| Spreading factor | 10        | Higher (up to 12) reaches further but each packet takes longer to send.   |
+| Coding rate      | 4/7       |                                                                           |
+| TX power         | 20 dBm    | The SX1262 can go up to 22 dBm.                                           |
 
 ### Message format
 
@@ -119,23 +119,23 @@ The sender transmits every 10 seconds (`SEND_INTERVAL_MS`) for field testing. Ch
 
 The target is at least **1.5 km through a suburban landscape**. The sketches are set up for that, except for the send interval, which stays short until the field test is done:
 
-| Setting | Value | Why |
-|---|---|---|
-| Frequency | 917.0 MHz | Avoids overlapping Meshtastic's MediumSlow channel. No effect on range compared to 915 MHz. |
-| Spreading factor | 10, or 11 if needed | About 3 dB more range margin per step than SF9. Must match on both boards. |
-| TX power | 20 dBm | 6 dB more range margin than 14 dBm. |
-| Send interval | 10 s for testing, then 300 s | Keeps the channel free most of the time once deployed. No effect on range. |
+| Setting          | Value                        | Why                                                                                         |
+| ---------------- | ---------------------------- | ------------------------------------------------------------------------------------------- |
+| Frequency        | 917.0 MHz                    | Avoids overlapping Meshtastic's MediumSlow channel. No effect on range compared to 915 MHz. |
+| Spreading factor | 10, or 11 if needed          | About 3 dB more range margin per step than SF9. Must match on both boards.                  |
+| TX power         | 20 dBm                       | 6 dB more range margin than 14 dBm.                                                         |
+| Send interval    | 10 s for testing, then 300 s | Keeps the channel free most of the time once deployed. No effect on range.                  |
 
 ### Link budget
 
 Link budget is TX power minus receiver sensitivity (approximate SX1262 figures at 125 kHz), before antenna gain. Airtime is for a 24-byte packet, and the last column assumes one packet every 5 minutes.
 
 | Spreading factor | Sensitivity | Budget at 14 dBm | Budget at 20 dBm | Airtime | Channel use |
-|---|---|---|---|---|---|
-| 9 | -129 dBm | 143 dB | 149 dB | 255 ms | 0.08% |
-| 10 | -132 dBm | 146 dB | 152 dB | 453 ms | 0.15% |
-| 11 | -134.5 dBm | 148.5 dB | 154.5 dB | 1020 ms | 0.34% |
-| 12 | -137 dBm | 151 dB | 157 dB | 1810 ms | 0.60% |
+| ---------------- | ----------- | ---------------- | ---------------- | ------- | ----------- |
+| 9                | -129 dBm    | 143 dB           | 149 dB           | 255 ms  | 0.08%       |
+| 10               | -132 dBm    | 146 dB           | 152 dB           | 453 ms  | 0.15%       |
+| 11               | -134.5 dBm  | 148.5 dB         | 154.5 dB         | 1020 ms | 0.34%       |
+| 12               | -137 dBm    | 151 dB           | 157 dB           | 1810 ms | 0.60%       |
 
 With both antennas about 2 m off the ground, 1.5 km of suburban clutter is roughly **130–145 dB** of path loss. That is a rule-of-thumb estimate (a two-ray ground model plus 15–30 dB for houses and trees), so confirm it with a field test.
 
@@ -159,11 +159,11 @@ Antenna height and quality matter more than any radio setting:
 
 Meshtastic's US default channel is LongFast at 906.875 MHz. These are the default channels nearest the frequencies used here, calculated from the firmware's slot formula:
 
-| Preset | Frequency range |
-|---|---|
-| LongFast | 906.75–907.00 MHz |
+| Preset     | Frequency range                                               |
+| ---------- | ------------------------------------------------------------- |
+| LongFast   | 906.75–907.00 MHz                                             |
 | MediumSlow | 914.75–915.00 MHz (the reason these sketches avoid 915.0 MHz) |
-| ShortFast | 918.75–919.00 MHz |
+| ShortFast  | 918.75–919.00 MHz                                             |
 
 - Keep the private sync word (`0x12`). Meshtastic uses `0x2B`, so its nodes won't decode these packets. Transmissions on the same frequency can still collide.
 - Once the link is reliable with margin to spare, reduce TX power if you can.
@@ -238,14 +238,14 @@ Every option can be combined: for example, `--csv` with any of the alerts. `--th
 
 **Software**
 
-| Requirement | Needed for | How to install or check |
-|---|---|---|
-| Python 3.6 or newer | Everything | Preinstalled on Raspberry Pi OS. Check with `python3 --version`. |
-| **pyserial** | Everything | `sudo apt install python3-serial`. Check with `python3 -c "import serial; print(serial.__version__)"`. Don't use `pip install pyserial` here: Raspberry Pi OS blocks it with an "externally-managed-environment" error. |
-| Serial port access | Everything | `sudo usermod -aG dialout $USER`, then log out and back in. Check that `groups` lists `dialout`. |
-| systemd | Starting at boot | Preinstalled on Raspberry Pi OS. |
-| SSH client and key-based login | Alerts only | The SSH client is usually preinstalled; if `ssh -V` fails, run `sudo apt install openssh-client`. Then run `ssh-keygen` and `ssh-copy-id user@server`, and check that `ssh user@server true` works without a password prompt. |
-| git | Optional, for copying this repository | `sudo apt install git` |
+| Requirement                    | Needed for                            | How to install or check                                                                                                                                                                                                       |
+| ------------------------------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python 3.6 or newer            | Everything                            | Preinstalled on Raspberry Pi OS. Check with `python3 --version`.                                                                                                                                                              |
+| **pyserial**                   | Everything                            | `sudo apt install python3-serial`. Check with `python3 -c "import serial; print(serial.__version__)"`. Don't use `pip install pyserial` here: Raspberry Pi OS blocks it with an "externally-managed-environment" error.       |
+| Serial port access             | Everything                            | `sudo usermod -aG dialout $USER`, then log out and back in. Check that `groups` lists `dialout`.                                                                                                                              |
+| systemd                        | Starting at boot                      | Preinstalled on Raspberry Pi OS.                                                                                                                                                                                              |
+| SSH client and key-based login | Alerts only                           | The SSH client is usually preinstalled; if `ssh -V` fails, run `sudo apt install openssh-client`. Then run `ssh-keygen` and `ssh-copy-id user@server`, and check that `ssh user@server true` works without a password prompt. |
+| git                            | Optional, for copying this repository | `sudo apt install git`                                                                                                                                                                                                        |
 
 #### Clock
 
@@ -297,7 +297,3 @@ After editing the service file again, repeat step 5's `cp` and `daemon-reload`, 
 6. **Ping interval.** Leave at least ~60 ms between pings so old echoes die down.
 7. **Range testing.** Start with both boards in the same room, then move the receiver away while watching RSSI and message numbers. See [Field test](#field-test) for what to aim for.
 8. **OLED upside down?** Add `display.flipScreenVertically();` after `display.init();` in the receiver.
-
-## Feather HUZZAH ESP8266 test sketch
-
-[`aquanary/aquanary.ino`](aquanary/aquanary.ino) is the original single-board test for an [Adafruit Feather HUZZAH ESP8266](https://learn.adafruit.com/adafruit-feather-huzzah-esp8266/overview). It reads the sensor and prints the distance to serial, with no radio. Wire the sensor's 5V to the Feather's **USB** pin, Trig to **14**, and Echo to **12** through the same voltage divider.
