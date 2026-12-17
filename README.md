@@ -2,20 +2,42 @@
 
 Measure water levels on a small body of water to message out the current water levels via radio.
 
-A **sender** board next to the water reads a JSN-SR04T ultrasonic sensor and transmits the distance over LoRa. A **receiver** board somewhere else picks up the readings and shows them on its OLED display and the serial monitor.
+## Mission Statement
 
-```
-JSN-SR04T ──► Heltec V3 (sender) ~~~ LoRa 917 MHz ~~~► Heltec V3 (receiver) ──► OLED + serial
-```
+The goal with this project is to provide a low-cost method for tracking elements in our environment that may impact our neighborhoods due to climate change.
+
+The first of these projects is _aquanary_ which is meant to:
+- Track water levels at certain locations (sonar sensor)
+- Report the water levels via radio (meshtastic frequencies)
+- Remain operational with a low maintenance cost (solar panel + battery)
+
+![Contents of hardware necessary for running a remote sonar sensor that transmits data via Meshtastic](multimedia/aquanary_inside_prototype.jpg)
+
+![Closed enclosure with hardware inside and a solar panel and battery on a technician work bench](multimedia/aquanary_on_bench.jpg)
 
 ## Hardware
 
 - 2 × [Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3/) (ESP32-S3 + SX1262 LoRa radio + 0.96" OLED). Use the 863–928 MHz version in the US and EU.
-- 2 × antennas for the matching band (usually included)
-- JSN-SR04T waterproof ultrasonic distance sensor (transducer + driver board)
+  - One of these will be the "sender", the other will be the "receiver" connected to a computing device of your choosing.
+- 2 × [antennas for the matching band](https://www.amazon.com/dp/B0DLVW8HVQ?lv=shuf&channelId=500&plpRedirect=mhFallback)
+- [JSN-SR04T waterproof ultrasonic distance sensor](https://www.amazon.com/dp/B07FQCNXPP) (transducer + driver board)
 - 1 kΩ and 2 kΩ resistors (for the Echo voltage divider). A 2.2 kΩ resistor in place of the 2 kΩ also works.
+- [5V 5W Solar Panel](https://www.adafruit.com/product/5367)
+- [Adafruit MiniBoost 5V @ 1A](https://www.adafruit.com/product/4654)
+- [Adafruit Universal USB / DC / Solar Lithium Ion/Polymer charger - bq24074](https://www.adafruit.com/product/4755)
+- [Waterproof Ultrasonic Module JSN-SR04T Water Proof Integrated Distance Measuring Transducer Sensor](https://www.amazon.com/dp/B07FQCNXPP)
+- [Raspberry Pi 3 B+](https://www.amazon.com/dp/B07P4LSDYV)
+
+## Overall wiring & device connection
 
 > **Always connect the antenna before powering a board.** Transmitting without an antenna can damage the LoRa radio.
+
+- A **sender** board next to the water reads a JSN-SR04T ultrasonic sensor and transmits the distance over LoRa. 
+- A **receiver** board somewhere else picks up the readings and shows them on its OLED display and the serial monitor.
+
+```
+JSN-SR04T ──► Heltec V3 (sender) ~~~ LoRa 917 MHz ~~~► Heltec V3 (receiver) ──► OLED + serial
+```
 
 ## Wiring the sender
 
@@ -60,7 +82,11 @@ GND: all boards connected together
 - Don't plug USB into the sender Heltec while it's wired this way, because its own charger would try to charge the bq24074's output.
 - Check connector polarity with a multimeter before plugging anything in. Battery connector wiring differs between brands.
 
-## Software setup
+## Wiring up the receiver
+
+The receiver will be indoors and connected to a machine via USB-C 
+
+## Software setup for both sender and receiver
 
 1. Install the **esp32** board package by Espressif using the Arduino IDE Boards Manager.
 2. Install these libraries using the Library Manager:
