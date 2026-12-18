@@ -7,6 +7,7 @@ Measure water levels on a small body of water to message out the current water l
 The goal with this project is to provide a low-cost method for tracking elements in our environment that may impact our neighborhoods due to climate change.
 
 The first of these projects is _aquanary_ which is meant to:
+
 - Track water levels at certain locations (sonar sensor)
 - Report the water levels via radio (meshtastic frequencies)
 - Remain operational with a low maintenance cost (solar panel + battery)
@@ -32,7 +33,7 @@ The first of these projects is _aquanary_ which is meant to:
 
 > **Always connect the antenna before powering a board.** Transmitting without an antenna can damage the LoRa radio.
 
-- A **sender** board next to the water reads a JSN-SR04T ultrasonic sensor and transmits the distance over LoRa. 
+- A **sender** board next to the water reads a JSN-SR04T ultrasonic sensor and transmits the distance over LoRa.
 - A **receiver** board somewhere else picks up the readings and shows them on its OLED display and the serial monitor.
 
 ```
@@ -84,7 +85,7 @@ GND: all boards connected together
 
 ## Wiring up the receiver
 
-The receiver will be indoors and connected to a machine via USB-C 
+The receiver will be indoors and connected to a machine via USB-C
 
 ## Software setup for both sender and receiver
 
@@ -214,7 +215,9 @@ A smaller distance means the water is closer to the sensor, so the level is high
 ### Recording readings
 
 ```
-python3 monitor/aquanary_monitor.py --port /dev/ttyUSB0 --csv ~/aquanary-data/readings.csv
+python3 monitor/aquanary_monitor.py \
+--port /dev/ttyUSB0 \ # Or wherever your USB device is setup on (e.g. $ lsusb)
+--csv ~/aquanary-data/readings.csv
 ```
 
 Create the folder first (`mkdir -p ~/aquanary-data`). Each reading is appended as a row:
@@ -232,7 +235,11 @@ time,seq,distance_cm,battery_v,rssi_dbm,snr_db
 ### Alerts
 
 ```
-python3 monitor/aquanary_monitor.py --port /dev/ttyUSB0 --threshold 50 --host user@server --command /path/to/script.sh
+python3 monitor/aquanary_monitor.py \
+--port /dev/ttyUSB0 \ # Or wherever your USB device is setup on (e.g. $ lsusb)
+--threshold 50 \
+--host user@server \
+--command /path/to/script.sh
 ```
 
 The script receives the distance in cm as its last argument (`$1` in a shell script with no other arguments).
@@ -242,7 +249,13 @@ To be alerted when the sender's battery runs low, add `--battery-command /path/t
 To also be alerted when readings stop arriving, add a silence script:
 
 ```
-python3 monitor/aquanary_monitor.py --port /dev/ttyUSB0 --threshold 50 --host user@server --command /path/to/script.sh --silence-command /path/to/silence.sh --silence-minutes 20
+python3 monitor/aquanary_monitor.py \
+--port /dev/ttyUSB0 \ # Or wherever your USB device is setup on (e.g. $ lsusb)
+--threshold 50 \
+--host user@server \
+--command /path/to/script.sh \
+--silence-command /path/to/silence.sh \
+--silence-minutes 20
 ```
 
 The silence script receives the minutes since the last reading as its last argument. Set `--silence-minutes` to several send intervals, so that a few lost packets don't set it off. The default of 20 minutes allows for 3 missed packets at a 5-minute send interval.
@@ -264,14 +277,14 @@ Every option can be combined: for example, `--csv` with any of the alerts. `--th
 
 **Software**
 
-| Requirement                    | Needed for                            | How to install or check                                                                                                                                                                                                       |
-| ------------------------------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python 3.6 or newer            | Everything                            | Preinstalled on Raspberry Pi OS. Check with `python3 --version`.                                                                                                                                                              |
-| **pyserial**                   | Everything                            | `sudo apt install python3-serial`. Check with `python3 -c "import serial; print(serial.__version__)"`. Don't use `pip install pyserial` here: Raspberry Pi OS blocks it with an "externally-managed-environment" error.       |
-| Serial port access             | Everything                            | `sudo usermod -aG dialout $USER`, then log out and back in. Check that `groups` lists `dialout`.                                                                                                                              |
-| systemd                        | Starting at boot                      | Preinstalled on Raspberry Pi OS.                                                                                                                                                                                              |
-| SSH client and key-based login | Alerts only                           | The SSH client is usually preinstalled; if `ssh -V` fails, run `sudo apt install openssh-client`. Then run `ssh-keygen` and `ssh-copy-id user@server`, and check that `ssh user@server true` works without a password prompt. |
-| git                            | Optional, for copying this repository | `sudo apt install git`                                                                                                                                                                                                        |
+| Requirement                                | Needed for                            | How to install or check                                                                                                                                                                                                       |
+| ------------------------------------------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python 3.6 or newer (newer is encouraged!) | Everything                            | Preinstalled on Raspberry Pi OS. Check with `python3 --version`.                                                                                                                                                              |
+| **pyserial**                               | Everything                            | `sudo apt install python3-serial`. Check with `python3 -c "import serial; print(serial.__version__)"`. Don't use `pip install pyserial` here: Raspberry Pi OS blocks it with an "externally-managed-environment" error.       |
+| Serial port access                         | Everything                            | `sudo usermod -aG dialout $USER`, then log out and back in. Check that `groups` lists `dialout`.                                                                                                                              |
+| systemd                                    | Starting at boot                      | Preinstalled on Raspberry Pi OS.                                                                                                                                                                                              |
+| SSH client and key-based login             | Alerts only                           | The SSH client is usually preinstalled; if `ssh -V` fails, run `sudo apt install openssh-client`. Then run `ssh-keygen` and `ssh-copy-id user@server`, and check that `ssh user@server true` works without a password prompt. |
+| git                                        | Optional, for copying this repository | `sudo apt install git`                                                                                                                                                                                                        |
 
 #### Clock
 
