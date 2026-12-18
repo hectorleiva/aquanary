@@ -1,6 +1,8 @@
 # aquanary
 
-Measure water levels on a small body of water to message out the current water levels via radio.
+Homebrew implementation of a water level sensor to provide public information about rising water levels to local communities.
+
+Inspired by [Floodnet NYC](https://www.floodnet.nyc/)
 
 ## Mission Statement
 
@@ -11,6 +13,8 @@ The first of these projects is _aquanary_ which is meant to:
 - Track water levels at certain locations (sonar sensor)
 - Report the water levels via radio (meshtastic frequencies)
 - Remain operational with a low maintenance cost (solar panel + battery)
+
+![Map of an implementation of Aquanary with sensors positioned along a river and receiving station receiving the signal from both](multimedia/aquanary_map_example.png)
 
 ![Contents of hardware necessary for running a remote sonar sensor that transmits data via Meshtastic](multimedia/aquanary_inside_prototype.jpg)
 
